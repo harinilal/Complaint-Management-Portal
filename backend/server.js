@@ -63,7 +63,7 @@ app.get("/admin.html", (req, res) => {
     res.sendFile(path.join(__dirname, "../public/admin.html"));
 });
 
-// Serve Other Website Files
+// Serve Website Files
 app.use(express.static(path.join(__dirname, "../public")));
 
 // Admin Login API
@@ -103,7 +103,7 @@ app.post("/api/admin/logout", (req, res) => {
     });
 });
 
-// Admin Authentication Middleware
+// Admin Authentication
 function checkAdmin(req, res, next) {
     if (!req.session.isAdmin) {
         return res.status(401).json({
@@ -114,6 +114,61 @@ function checkAdmin(req, res, next) {
     next();
 }
 
+// ESP32 Hardware API
+// Every button press creates a complaint in the database
+app.post("/api/hardware", (req, res) => {
+    const { device, status } = req.body;
+
+    try {
+        const stmt = db.prepare(`
+            INSERT INTO complaints
+            (
+                name,
+                employee_id,
+                email,
+                mobile,
+                location,
+                department,
+                equipment,
+                description,
+                priority
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const result = stmt.run(
+            "Hardware Alert",
+            "ESP32",
+            "hardware@complaintportal.com",
+            "0000000000",
+            "Hardware Unit",
+            "Hardware",
+            device || "ESP32",
+            status || "Complaint Alert",
+            "High"
+        );
+
+        console.log(
+            "ESP32 Complaint Created:",
+            result.lastInsertRowid
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: "Hardware complaint created successfully!",
+            complaintId: result.lastInsertRowid
+        });
+
+    } catch (error) {
+        console.error("Hardware Complaint Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to create hardware complaint"
+        });
+    }
+});
+
 // Test API
 app.get("/api/test", (req, res) => {
     res.json({
@@ -121,25 +176,47 @@ app.get("/api/test", (req, res) => {
     });
 });
 
-// Submit Complaint
+// Submit Normal Complaint
 app.post("/api/complaints", (req, res) => {
     const {
-        name, employeeId, email, mobile,
-        location, department, equipment,
-        description, priority
+        name,
+        employeeId,
+        email,
+        mobile,
+        location,
+        department,
+        equipment,
+        description,
+        priority
     } = req.body;
 
     try {
         const stmt = db.prepare(`
             INSERT INTO complaints
-            (name, employee_id, email, mobile, location,
-             department, equipment, description, priority)
+            (
+                name,
+                employee_id,
+                email,
+                mobile,
+                location,
+                department,
+                equipment,
+                description,
+                priority
+            )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         const result = stmt.run(
-            name, employeeId, email, mobile, location,
-            department, equipment, description, priority
+            name,
+            employeeId,
+            email,
+            mobile,
+            location,
+            department,
+            equipment,
+            description,
+            priority
         );
 
         res.status(201).json({
@@ -148,6 +225,8 @@ app.post("/api/complaints", (req, res) => {
         });
 
     } catch (error) {
+        console.error("Complaint Error:", error);
+
         res.status(500).json({
             message: "Unable to submit complaint"
         });
@@ -164,18 +243,23 @@ app.get("/api/complaints", checkAdmin, (req, res) => {
         res.json(complaints);
 
     } catch (error) {
+        console.error(error);
+
         res.status(500).json({
             message: "Unable to fetch complaints"
         });
     }
 });
 
-// Update Complaint Status (Admin Only)
+// Update Complaint Status
 app.put("/api/complaints/:id/status", checkAdmin, (req, res) => {
     const { status } = req.body;
 
     const allowedStatuses = [
-        "Raised", "Assigned", "In Progress", "Resolved"
+        "Raised",
+        "Assigned",
+        "In Progress",
+        "Resolved"
     ];
 
     if (!allowedStatuses.includes(status)) {
@@ -199,7 +283,7 @@ app.put("/api/complaints/:id/status", checkAdmin, (req, res) => {
     });
 });
 
-// Assign Technician (Admin Only)
+// Assign Technician
 app.put("/api/complaints/:id/technician", checkAdmin, (req, res) => {
     const { technician } = req.body;
 
