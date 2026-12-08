@@ -5,7 +5,7 @@ const path = require("path");
 const session = require("express-session");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 // Middleware
 app.use(express.json());
@@ -48,10 +48,17 @@ db.exec(`
 `);
 
 // Check Technician Column
-const columns = db.prepare("PRAGMA table_info(complaints)").all();
+let columns = db.prepare("PRAGMA table_info(complaints)").all();
 
 if (!columns.some(column => column.name === "technician")) {
     db.exec("ALTER TABLE complaints ADD COLUMN technician TEXT DEFAULT 'Not Assigned'");
+}
+
+// Add alert tracking column
+columns = db.prepare("PRAGMA table_info(complaints)").all();
+
+if (!columns.some(column => column.name === "alert_sent")) {
+    db.exec("ALTER TABLE complaints ADD COLUMN alert_sent INTEGER DEFAULT 0");
 }
 
 // Protect Admin Dashboard
@@ -62,7 +69,9 @@ app.get("/admin.html", (req, res) => {
 
     res.sendFile(path.join(__dirname, "../public/admin.html"));
 });
-
+app.get("/", (req, res) => {
+    res.sendFile(path.join(__dirname, "../public/home.html"));
+});
 // Serve Website Files
 app.use(express.static(path.join(__dirname, "../public")));
 
@@ -115,7 +124,7 @@ function checkAdmin(req, res, next) {
 }
 
 // ESP32 Hardware API
-// Every button press creates a complaint in the database
+// Every button press creates a complaint
 app.post("/api/hardware", (req, res) => {
     const { device, status } = req.body;
 
@@ -165,6 +174,50 @@ app.post("/api/hardware", (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to create hardware complaint"
+        });
+    }
+});
+
+// ESP32 checks for new High-priority WEBSITE complaints
+app.get("/api/hardware/alerts", (req, res) => {
+    try {
+        const getAlert = db.transaction(() => {
+            const alert = db.prepare(`
+                SELECT id
+                FROM complaints
+                WHERE priority = 'High'
+                AND employee_id != 'ESP32'
+                AND alert_sent = 0
+                ORDER BY id ASC
+                LIMIT 1
+            `).get();
+
+            if (!alert) {
+                return null;
+            }
+
+            db.prepare(`
+                UPDATE complaints
+                SET alert_sent = 1
+                WHERE id = ?
+            `).run(alert.id);
+
+            return alert;
+        });
+
+        const alert = getAlert();
+
+        res.json({
+            alert: alert !== null,
+            complaintId: alert ? alert.id : null
+        });
+
+    } catch (error) {
+        console.error("Hardware Alert Check Error:", error);
+
+        res.status(500).json({
+            alert: false,
+            message: "Unable to check alerts"
         });
     }
 });
