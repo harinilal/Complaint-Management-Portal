@@ -69,9 +69,11 @@ app.get("/admin.html", (req, res) => {
 
     res.sendFile(path.join(__dirname, "../public/admin.html"));
 });
+
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "../public/home.html"));
 });
+
 // Serve Website Files
 app.use(express.static(path.join(__dirname, "../public")));
 
@@ -124,7 +126,6 @@ function checkAdmin(req, res, next) {
 }
 
 // ESP32 Hardware API
-// Every button press creates a complaint
 app.post("/api/hardware", (req, res) => {
     const { device, status } = req.body;
 
@@ -132,15 +133,9 @@ app.post("/api/hardware", (req, res) => {
         const stmt = db.prepare(`
             INSERT INTO complaints
             (
-                name,
-                employee_id,
-                email,
-                mobile,
-                location,
-                department,
-                equipment,
-                description,
-                priority
+                name, employee_id, email, mobile,
+                location, department, equipment,
+                description, priority
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
@@ -157,10 +152,7 @@ app.post("/api/hardware", (req, res) => {
             "High"
         );
 
-        console.log(
-            "ESP32 Complaint Created:",
-            result.lastInsertRowid
-        );
+        console.log("ESP32 Complaint Created:", result.lastInsertRowid);
 
         return res.status(201).json({
             success: true,
@@ -229,7 +221,7 @@ app.get("/api/test", (req, res) => {
     });
 });
 
-// Submit Normal Complaint
+// Submit Normal Complaint WITH UNIQUE REFERENCE NUMBER
 app.post("/api/complaints", (req, res) => {
     const {
         name,
@@ -272,15 +264,24 @@ app.post("/api/complaints", (req, res) => {
             priority
         );
 
+        // Generate unique reference number
+        const referenceNumber =
+            `COMP-${String(result.lastInsertRowid).padStart(4, "0")}`;
+
+        console.log("Complaint Reference Number:", referenceNumber);
+
         res.status(201).json({
+            success: true,
             message: "Complaint submitted successfully!",
-            complaintId: result.lastInsertRowid
+            complaintId: result.lastInsertRowid,
+            referenceNumber: referenceNumber
         });
 
     } catch (error) {
         console.error("Complaint Error:", error);
 
         res.status(500).json({
+            success: false,
             message: "Unable to submit complaint"
         });
     }

@@ -31,14 +31,15 @@ complaintForm.addEventListener("submit", async function(event) {
             throw new Error(result.message);
         }
 
-        
-document.querySelector(".complaint-form").style.display = "none";
+        // Hide complaint form
+        document.querySelector(".complaint-form").style.display = "none";
 
-document.getElementById("displayComplaintId").textContent =
-    "#" + result.complaintId;
+        // Display unique reference number
+        document.getElementById("displayComplaintId").textContent =
+            result.referenceNumber;
 
-document.getElementById("successScreen").style.display = "block";
-
+        // Display success screen
+        document.getElementById("successScreen").style.display = "block";
 
     } catch (error) {
         alert("Error submitting complaint: " + error.message);
